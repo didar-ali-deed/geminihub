@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title>{{ app_name }}</title>
+ <script src="https://cdn.tailwindcss.com"></script>
+ <script>
+  tailwind.config = { darkMode: 'class' };
+ </script>
+ <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+ <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" />
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+ <style>
+  .prose pre {
+   background: #0f172a;
+   padding: 0.75rem;
+   border-radius: 0.5rem;
+   overflow-x: auto;
+   margin: 0.5rem 0;
+  }
+
+  .prose code {
+   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+   font-size: 0.875rem;
+  }
+
+  .prose p {
+   margin-bottom: 0.5rem;
+  }
+
+  .prose ul,
+  .prose ol {
+   margin-left: 1.25rem;
+   list-style-type: disc;
+   margin-bottom: 0.5rem;
+  }
+ </style>
+</head>
+
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col md:flex-row">
+
+ <!-- Sidebar -->
+ <aside
+  class="w-full md:w-64 bg-white dark:bg-slate-900 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between p-4 shrink-0">
+  <div>
+   <div class="flex items-center justify-between mb-6">
+    <span class="font-bold text-lg tracking-tight text-blue-600 dark:text-blue-400">GeminiHub</span>
+    <button onclick="toggleTheme()"
+     class="text-xs px-2 py-1 rounded border border-slate-300 dark:border-slate-700">Theme</button>
+   </div>
+
+   <nav class="space-y-1 text-sm">
+    <button onclick="switchTab('chat')" id="nav-chat"
+     class="nav-btn w-full text-left px-3 py-2 rounded-lg font-medium bg-blue-600 text-white">Chat Workspace</button>
+    <button onclick="switchTab('dashboard')" id="nav-dashboard"
+     class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Dashboard &
+     Health</button>
+    <button onclick="switchTab('writing')" id="nav-writing"
+     class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Writing
+     Studio</button>
+    <button onclick="switchTab('coding')" id="nav-coding"
+     class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Coding
+     Assistant</button>
+    <button onclick="switchTab('documents')" id="nav-documents"
+     class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Document
+     Intelligence</button>
+    <button onclick="switchTab('research')" id="nav-research"
+     class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Research
+     Assistant</button>
+    <button onclick="switchTab('settings')" id="nav-settings"
+     class="nav-btn w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Models &
+     Settings</button>
+   </nav>
+
+   <!-- Chat Sessions List -->
+   <div class="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
+    <div class="flex items-center justify-between mb-2">
+     <span class="text-xs font-semibold uppercase text-slate-400">Chats</span>
+     <button onclick="startNewChat()" class="text-xs text-blue-500 hover:underline">+ New</button>
+    </div>
+    <div id="session-list" class="space-y-1 max-h-48 overflow-y-auto text-xs"></div>
+   </div>
+  </div>
+
+  <div class="pt-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-400">
+   <div>Active Model:</div>
+   <div id="sidebar-model" class="font-mono text-slate-700 dark:text-slate-200 truncate">Loading...</div>
+   <a href="/docs" target="_blank" class="inline-block mt-2 text-blue-500 hover:underline">Swagger API Docs →</a>
+  </div>
+ </aside>
+
+ <!-- Main Workspace -->
+ <main class="flex-1 flex flex-col h-screen overflow-hidden">
+  <!-- Top Banner for API Errors -->
+  <div id="global-alert" class="hidden bg-red-600 text-white text-sm px-4 py-2 flex justify-between items-center">
+   <span id="global-alert-text"></span>
+   <button onclick="document.getElementById('global-alert').classList.add('hidden')" class="font-bold ml-4">×</button>
+  </div>
+
+  <!-- TAB 1: CHAT -->
+  <section id="tab-chat" class="tab-panel flex-1 flex flex-col h-full p-4 md:p-6 overflow-hidden">
+   <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+    <h2 class="font-semibold text-lg">Gemini AI Chat</h2>
+    <div class="flex gap-2">
+     <button onclick="regenerateLast()"
+      class="text-xs px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Regenerate</button>
+     <button onclick="startNewChat()" class="text-xs px-3 py-1.5 rounded bg-blue-600 text-white">New Chat</button>
+    </div>
+   </div>
+
+   <div id="chat-messages" class="flex-1 overflow-y-auto py-4 space-y-4"></div>
+
+   <form onsubmit="sendChat(event)" class="pt-3 border-t border-slate-200 dark:border-slate-800 flex gap-2">
+    <input id="chat-input" type="text" placeholder="Message Gemini..." required
+     class="flex-1 rounded-lg px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-blue-500" />
+    <button type="submit" id="chat-send-btn"
+     class="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium">Send</button>
+   </form>
+  </section>
+
+  <!-- TAB 2: DASHBOARD -->
+  <section id="tab-dashboard" class="tab-panel hidden flex-1 overflow-y-auto p-6 space-y-6">
+   <h2 class="text-xl font-bold">Platform Dashboard</h2>
+   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="dashboard-cards"></div>
+   <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+    <h3 class="font-semibold mb-2">Recent API Errors & Quota Warnings</h3>
+    <div id="dashboard-errors" class="text-sm text-slate-400">No errors logged.</div>
+   </div>
+  </section>
+
+  <!-- TAB 3: WRITING STUDIO -->
+  <section id="tab-writing" class="tab-panel hidden flex-1 overflow-y-auto p-6 space-y-4">
+   <h2 class="text-xl font-bold">AI Writing Studio</h2>
+   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="space-y-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+     <h3 class="font-semibold">Content Generator</h3>
+     <select id="write-type"
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+      <option value="blog">Blog Post</option>
+      <option value="email">Professional Email</option>
+      <option value="cv">CV / Resume Summary</option>
+      <option value="cover_letter">Cover Letter</option>
+      <option value="social">Social Media Posts</option>
+      <option value="article">Article</option>
+     </select>
+     <input id="write-topic" type="text" placeholder="Topic or Role..."
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
+     <input id="write-tone" type="text" value="Professional" placeholder="Tone (e.g., Formal, Persuasive)"
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
+     <textarea id="write-context" rows="3" placeholder="Additional context or key points..."
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"></textarea>
+     <button onclick="runWritingGenerate()" class="px-4 py-2 rounded bg-blue-600 text-white text-sm">Generate
+      Content</button>
+
+     <hr class="border-slate-200 dark:border-slate-800" />
+     <h3 class="font-semibold">Text Transformer</h3>
+     <select id="rewrite-action"
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+      <option value="rewrite">Rewrite Text</option>
+      <option value="grammar">Grammar Correction</option>
+      <option value="summarize">Summarize</option>
+      <option value="translate">Translate</option>
+      <option value="expand">Expand Content</option>
+     </select>
+     <input id="rewrite-lang" type="text" value="Spanish" placeholder="Target language (if translating)"
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
+     <textarea id="rewrite-text" rows="4" placeholder="Paste text to transform..."
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"></textarea>
+     <button onclick="runWritingRewrite()" class="px-4 py-2 rounded bg-emerald-600 text-white text-sm">Transform
+      Text</button>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col">
+     <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold">Output</h3>
+      <button onclick="copyText('writing-output')" class="text-xs text-blue-500 hover:underline">Copy</button>
+     </div>
+     <div id="writing-output" class="prose dark:prose-invert max-w-none text-sm flex-1 overflow-y-auto"></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 4: CODING ASSISTANT -->
+  <section id="tab-coding" class="tab-panel hidden flex-1 overflow-y-auto p-6 space-y-4">
+   <h2 class="text-xl font-bold">AI Coding Assistant</h2>
+   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="space-y-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+     <div class="flex gap-2">
+      <select id="code-action"
+       class="flex-1 p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+       <option value="generate">Generate Code</option>
+       <option value="explain">Explain Code</option>
+       <option value="debug">Debug Error</option>
+       <option value="review">Review Code</option>
+       <option value="sql">Generate SQL Query</option>
+       <option value="fastapi">Create FastAPI Endpoint</option>
+       <option value="docs">Generate Documentation</option>
+       <option value="improve">Suggest Improvements</option>
+      </select>
+      <input id="code-lang" type="text" value="Python"
+       class="w-32 p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
+     </div>
+     <textarea id="code-input" rows="10" placeholder="Paste code or describe what you want to build..."
+      class="w-full font-mono text-xs p-3 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"></textarea>
+     <input id="code-error" type="text" placeholder="Optional error message / stack trace (for debugging)"
+      class="w-full text-xs p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
+     <button onclick="runCodeTool()" class="px-4 py-2 rounded bg-blue-600 text-white text-sm">Run Code
+      Assistant</button>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col">
+     <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold">Assistant Response</h3>
+      <button onclick="copyText('code-output')" class="text-xs text-blue-500 hover:underline">Copy</button>
+     </div>
+     <div id="code-output" class="prose dark:prose-invert max-w-none text-sm flex-1 overflow-y-auto"></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 5: DOCUMENTS -->
+  <section id="tab-documents" class="tab-panel hidden flex-1 overflow-y-auto p-6 space-y-4">
+   <h2 class="text-xl font-bold">Document Intelligence</h2>
+   <div
+    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-4">
+    <input id="doc-file" type="file" accept=".pdf,.docx,.txt,.csv,.md" class="text-sm" />
+    <button onclick="uploadDocument()" class="px-4 py-2 rounded bg-blue-600 text-white text-sm">Upload & Extract
+     Text</button>
+    <span class="text-xs text-slate-400">Supports PDF, DOCX, TXT, CSV, MD (processed locally)</span>
+   </div>
+
+   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+     <h3 class="font-semibold">Uploaded Library (Select to Analyze)</h3>
+     <div id="doc-list" class="space-y-2 text-sm"></div>
+     <hr class="border-slate-200 dark:border-slate-800" />
+     <select id="doc-task"
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+      <option value="qa">Ask Question About Selected Docs</option>
+      <option value="summarize">Summarize Selected Docs</option>
+      <option value="extract">Extract Key Information</option>
+      <option value="generate_qa">Generate Q&A Study Guide</option>
+      <option value="compare">Compare Selected Docs</option>
+     </select>
+     <input id="doc-question" type="text" placeholder="Enter question (for Q&A mode)..."
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
+     <button onclick="analyzeDocuments()" class="px-4 py-2 rounded bg-emerald-600 text-white text-sm">Analyze with
+      Gemini</button>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+     <h3 class="font-semibold mb-2">Analysis & Excerpts</h3>
+     <div id="doc-output" class="prose dark:prose-invert max-w-none text-sm"></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 6: RESEARCH ASSISTANT -->
+  <section id="tab-research" class="tab-panel hidden flex-1 overflow-y-auto p-6 space-y-4">
+   <h2 class="text-xl font-bold">AI Research Assistant</h2>
+   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+     <select id="res-mode"
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+      <option value="explore">Research Topic Exploration</option>
+      <option value="technical">Technical Explanation</option>
+      <option value="literature">Literature Review Assistance</option>
+      <option value="summary">Research Summary</option>
+      <option value="academic">Academic Writing Assistance</option>
+      <option value="report">Structured Report Generation</option>
+      <option value="citations">Extract Citations from Supplied Text</option>
+     </select>
+     <input id="res-query" type="text" placeholder="Research topic or question..."
+      class="w-full p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" />
+     <textarea id="res-source" rows="8"
+      placeholder="Optional supplied literature, notes, or text for citation extraction..."
+      class="w-full p-2 text-sm rounded bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"></textarea>
+     <button onclick="runResearch()" class="px-4 py-2 rounded bg-blue-600 text-white text-sm">Run Research Task</button>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+     <h3 class="font-semibold mb-2">Research Output</h3>
+     <div id="res-output" class="prose dark:prose-invert max-w-none text-sm"></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 7: SETTINGS & MODELS -->
+  <section id="tab-settings" class="tab-panel hidden flex-1 overflow-y-auto p-6 space-y-4">
+   <h2 class="text-xl font-bold">Gemini Model Management & Free-Tier Info</h2>
+   <div class="bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 p-4 rounded-xl text-sm">
+    <strong>Google AI Studio Free Tier Notice:</strong> GeminiHub uses only your local <code>GEMINI_API_KEY</code>.
+    Free-tier keys enforce requests-per-minute (RPM) and tokens-per-day limits. Google AI Plus consumer subscriptions do
+    not include API credits. No paid billing is ever activated by this app.
+   </div>
+   <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+    <div class="flex justify-between items-center">
+     <h3 class="font-semibold">Available Gemini Models</h3>
+     <button onclick="loadModels()"
+      class="text-xs px-3 py-1 rounded border border-slate-300 dark:border-slate-700">Refresh Models</button>
+    </div>
+    <div id="models-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm"></div>
+   </div>
+  </section>
+ </main>
+
+ <script>
+  let currentSessionId = null;
+  let lastUserPrompt = "";
+
+  function toggleTheme() {
+   document.documentElement.classList.toggle('dark');
+  }
+
+  function showAlert(msg) {
+   const box = document.getElementById('global-alert');
+   document.getElementById('global-alert-text').innerText = msg;
+   box.classList.remove('hidden');
+  }
+
+  function renderMarkdown(targetId, mdText) {
+   const el = document.getElementById(targetId);
+   el.innerHTML = marked.parse(mdText || "");
+   el.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+  }
+
+  function copyText(elementId) {
+   const text = document.getElementById(elementId).innerText;
+   navigator.clipboard.writeText(text);
+  }
+
+  function switchTab(tab) {
+   document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+   document.getElementById('tab-' + tab).classList.remove('hidden');
+   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('bg-blue-600', 'text-white'));
+   document.getElementById('nav-' + tab).classList.add('bg-blue-600', 'text-white');
+
+   if (tab === 'dashboard') loadDashboard();
+   if (tab === 'documents') loadDocuments();
+   if (tab === 'settings') loadModels();
+  }
+
+  async function loadSessions() {
+   const res = await fetch('/api/sessions');
+   const sessions = await res.json();
+   const container = document.getElementById('session-list');
+   container.innerHTML = sessions.map(s => `
+        <div class="flex items-center justify-between px-2 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 ${s.id === currentSessionId ? 'bg-slate-200 dark:bg-slate-800 font-semibold' : ''}">
+          <button onclick="openSession(${s.id})" class="truncate text-left flex-1">${s.title}</button>
+          <button onclick="deleteSession(${s.id})" class="text-red-400 hover:text-red-600 ml-2">×</button>
+        </div>
+      `).join('');
+  }
+
+  async function openSession(id) {
+   currentSessionId = id;
+   switchTab('chat');
+   const res = await fetch(`/api/sessions/${id}/messages`);
+   const msgs = await res.json();
+   const box = document.getElementById('chat-messages');
+   box.innerHTML = '';
+   msgs.forEach(m => appendMessageBubble(m.role, m.content));
+   loadSessions();
+  }
+
+  async function deleteSession(id) {
+   await fetch(`/api/sessions/${id}`, { method: 'DELETE' });
+   if (currentSessionId === id) startNewChat();
+   loadSessions();
+  }
+
+  function startNewChat() {
+   currentSessionId = null;
+   document.getElementById('chat-messages').innerHTML = '';
+   loadSessions();
+  }
+
+  function appendMessageBubble(role, content) {
+   const box = document.getElementById('chat-messages');
+   const wrapper = document.createElement('div');
+   wrapper.className = role === 'user' ? 'flex justify-end' : 'flex justify-start';
+   const bubble = document.createElement('div');
+   bubble.className = role === 'user'
+    ? 'max-w-2xl rounded-2xl px-4 py-2.5 bg-blue-600 text-white text-sm'
+    : 'max-w-3xl rounded-2xl px-4 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm prose dark:prose-invert';
+
+   if (role === 'user') {
+    bubble.innerText = content;
+   } else {
+    bubble.innerHTML = marked.parse(content || '');
+    bubble.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+   }
+   wrapper.appendChild(bubble);
+   box.appendChild(wrapper);
+   box.scrollTop = box.scrollHeight;
+   return bubble;
+  }
+
+  async function sendChat(e, overridePrompt = null) {
+   if (e) e.preventDefault();
+   const input = document.getElementById('chat-input');
+   const message = overridePrompt || input.value.trim();
+   if (!message) return;
+
+   lastUserPrompt = message;
+   if (!overridePrompt) input.value = '';
+   appendMessageBubble('user', message);
+
+   const aiBubble = appendMessageBubble('model', '_Thinking..._');
+   let accumulated = '';
+
+   try {
+    const response = await fetch('/api/chat/stream', {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({ session_id: currentSessionId, message })
+    });
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+     const { done, value } = await reader.read();
+     if (done) break;
+     const lines = decoder.decode(value).split('\n\n');
+     for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      const payload = JSON.parse(line.slice(6));
+      if (payload.type === 'meta') {
+       currentSessionId = payload.session_id;
+       loadSessions();
+      } else if (payload.type === 'chunk') {
+       accumulated += payload.text;
+       aiBubble.innerHTML = marked.parse(accumulated);
+       aiBubble.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+      } else if (payload.type === 'error') {
+       showAlert(payload.detail);
+       aiBubble.innerText = 'Error: ' + payload.detail;
+      }
+     }
+    }
+   } catch (err) {
+    showAlert('Network error communicating with backend.');
+   }
+  }
+
+  function regenerateLast() {
+   if (lastUserPrompt) sendChat(null, lastUserPrompt);
+  }
+
+  async function loadModels() {
+   const res = await fetch('/api/models');
+   const data = await res.json();
+   document.getElementById('sidebar-model').innerText = data.selected_model;
+   const list = document.getElementById('models-list');
+   if (!data.connected) {
+    list.innerHTML = `<div class="text-red-500 col-span-2">${data.error}</div>`;
+    return;
+   }
+   list.innerHTML = data.models.map(m => `
+        <div class="p-3 rounded-lg border ${m.id === data.selected_model ? 'border-blue-500 bg-blue-500/5' : 'border-slate-200 dark:border-slate-800'} flex justify-between items-start gap-2">
+          <div>
+            <div class="font-semibold">${m.display_name}</div>
+            <div class="font-mono text-xs text-slate-400">${m.id}</div>
+            <div class="text-xs text-slate-500 mt-1">${m.description || ''}</div>
+          </div>
+          <button onclick="selectModel('${m.id}')" class="px-2.5 py-1 text-xs rounded bg-blue-600 text-white shrink-0">
+            ${m.id === data.selected_model ? 'Active' : 'Select'}
+          </button>
+        </div>
+      `).join('');
+  }
+
+  async function selectModel(modelId) {
+   await fetch('/api/models/select', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: modelId })
+   });
+   loadModels();
+  }
+
+  async function loadDashboard() {
+   const res = await fetch('/api/health');
+   const data = await res.json();
+   document.getElementById('dashboard-cards').innerHTML = `
+        <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div class="text-xs text-slate-400">API Key Status</div>
+          <div class="text-lg font-bold mt-1 ${data.gemini_api_configured ? 'text-emerald-500' : 'text-red-500'}">
+            ${data.gemini_api_configured ? 'Configured' : 'Missing Key'}
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div class="text-xs text-slate-400">Active Gemini Model</div>
+          <div class="text-sm font-mono font-bold mt-2">${data.selected_model}</div>
+        </div>
+        <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div class="text-xs text-slate-400">Chat Sessions / Docs</div>
+          <div class="text-lg font-bold mt-1">${data.stats.total_chat_sessions} Chats / ${data.stats.total_documents} Docs</div>
+        </div>
+        <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div class="text-xs text-slate-400">Tracked Gemini Calls</div>
+          <div class="text-lg font-bold mt-1">${data.stats.total_api_requests}</div>
+        </div>
+      `;
+   const errBox = document.getElementById('dashboard-errors');
+   if (data.recent_errors.length) {
+    errBox.innerHTML = data.recent_errors.map(e => `<div class="text-red-400 mb-1">[${e.endpoint}] ${e.message}</div>`).join('');
+   }
+  }
+
+  async function runWritingGenerate() {
+   renderMarkdown('writing-output', '_Generating..._');
+   const res = await fetch('/api/writing/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+     tool_type: document.getElementById('write-type').value,
+     topic: document.getElementById('write-topic').value,
+     tone: document.getElementById('write-tone').value,
+     additional_context: document.getElementById('write-context').value
+    })
+   });
+   const data = await res.json();
+   if (!res.ok) return showAlert(data.detail);
+   renderMarkdown('writing-output', data.result);
+  }
+
+  async function runWritingRewrite() {
+   renderMarkdown('writing-output', '_Processing..._');
+   const res = await fetch('/api/writing/rewrite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+     action: document.getElementById('rewrite-action').value,
+     target_language: document.getElementById('rewrite-lang').value,
+     text: document.getElementById('rewrite-text').value
+    })
+   });
+   const data = await res.json();
+   if (!res.ok) return showAlert(data.detail);
+   renderMarkdown('writing-output', data.result);
+  }
+
+  async function runCodeTool() {
+   renderMarkdown('code-output', '_Analyzing code..._');
+   const action = document.getElementById('code-action').value;
+   const endpoint = action === 'debug' ? '/api/code/debug' : '/api/code/explain';
+   const body = action === 'debug'
+    ? { code: document.getElementById('code-input').value, error_message: document.getElementById('code-error').value, language: document.getElementById('code-lang').value }
+    : { action, code_or_prompt: document.getElementById('code-input').value, language: document.getElementById('code-lang').value };
+
+   const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+   });
+   const data = await res.json();
+   if (!res.ok) return showAlert(data.detail);
+   renderMarkdown('code-output', data.result);
+  }
+
+  async function uploadDocument() {
+   const fileInput = document.getElementById('doc-file');
+   if (!fileInput.files.length) return;
+   const formData = new FormData();
+   formData.append('file', fileInput.files[0]);
+   const res = await fetch('/api/documents/upload', { method: 'POST', body: formData });
+   const data = await res.json();
+   if (!res.ok) return showAlert(data.detail);
+   fileInput.value = '';
+   loadDocuments();
+  }
+
+  async function loadDocuments() {
+   const res = await fetch('/api/documents');
+   const docs = await res.json();
+   document.getElementById('doc-list').innerHTML = docs.map(d => `
+        <div class="flex items-center justify-between p-2 rounded border border-slate-200 dark:border-slate-800">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" class="doc-checkbox" value="${d.id}" />
+            <span>${d.filename} <span class="text-xs text-slate-400">(${d.char_count} chars)</span></span>
+          </label>
+          <button onclick="deleteDoc(${d.id})" class="text-xs text-red-500">Delete</button>
+        </div>
+      `).join('') || '<div class="text-slate-400">No documents uploaded yet.</div>';
+  }
+
+  async function deleteDoc(id) {
+   await fetch(`/api/documents/${id}`, { method: 'DELETE' });
+   loadDocuments();
+  }
+
+  async function analyzeDocuments() {
+   const ids = Array.from(document.querySelectorAll('.doc-checkbox:checked')).map(cb => parseInt(cb.value));
+   renderMarkdown('doc-output', '_Analyzing documents..._');
+   const res = await fetch('/api/documents/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+     document_ids: ids,
+     task: document.getElementById('doc-task').value,
+     question: document.getElementById('doc-question').value
+    })
+   });
+   const data = await res.json();
+   if (!res.ok) return showAlert(data.detail);
+   renderMarkdown('doc-output', data.result);
+  }
+
+  async function runResearch() {
+   renderMarkdown('res-output', '_Researching..._');
+   const res = await fetch('/api/research', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+     mode: document.getElementById('res-mode').value,
+     query: document.getElementById('res-query').value,
+     source_text: document.getElementById('res-source').value
+    })
+   });
+   const data = await res.json();
+   if (!res.ok) return showAlert(data.detail);
+   renderMarkdown('res-output', data.result);
+  }
+
+  // Initial load
+  loadSessions();
+  loadModels();
+ </script>
+</body>
+
+</html>
