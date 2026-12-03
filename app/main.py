@@ -28,7 +28,11 @@ app.include_router(documents.router)
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def serve_ui(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "app_name": settings.APP_NAME})
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={"app_name": settings.APP_NAME},
+    )
 
 @app.get("/api/models", tags=["Models & System"])
 def get_models(db: Session = Depends(get_db)):
@@ -66,7 +70,7 @@ def health_check(db: Session = Depends(get_db)):
         .all()
     )
 
-    api_configured = bool(settings.GEMINI_API_KEY and settings.GEMINI_API_KEY != "your_google_ai_studio_api_key_here")
+    api_configured = gemini_service.is_configured
 
     return {
         "status": "healthy",

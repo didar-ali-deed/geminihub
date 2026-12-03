@@ -15,18 +15,29 @@ class GeminiServiceError(Exception):
 
 class GeminiService:
     def __init__(self):
-        self.api_key = settings.GEMINI_API_KEY
+        self.api_key = settings.GEMINI_API_KEY.strip()
         self._client = None
 
     @property
+    def is_configured(self) -> bool:
+        key = self.api_key.strip()
+        return bool(key and key.lower() not in {
+            "your_google_ai_studio_api_key_here",
+            "your_gemini_api_key_here",
+        })
+
+    @property
     def client(self) -> genai.Client:
-        if not self.api_key or self.api_key == "your_google_ai_studio_api_key_here":
+        if not self.is_configured:
             raise GeminiServiceError(
                 "GEMINI_API_KEY is not configured. Add your free Google AI Studio key to .env.",
                 status_code=401,
             )
         if self._client is None:
-            self._client = genai.Client(api_key=self.api_key)
+            self._client = genai.Client(
+                api_key=self.api_key,
+                http_options=types.HttpOptions(api_version="v1beta"),
+            )
         return self._client
 
     def _handle_api_error(self, err: APIError) -> GeminiServiceError:
@@ -40,7 +51,7 @@ class GeminiService:
             return GeminiServiceError("Selected Gemini model was not found or is unavailable on your API key.", 404)
         if code == 429:
             return GeminiServiceError(
-                "Gemini Free Tier rate limit or quota exceeded. Wait briefly or switch to a lighter model (e.g., gemini-2.5-flash-lite).",
+                "Gemini Free Tier rate limit or quota exceeded. Wait briefly or select gemini-3.5-flash-lite.",
                 429,
             )
         return GeminiServiceError(f"Gemini API error ({code}): {msg}", 502)
