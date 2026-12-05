@@ -307,6 +307,12 @@
   let currentSessionId = null;
   let lastUserPrompt = "";
 
+  function escapeHtml(value) {
+   const element = document.createElement('span');
+   element.textContent = value ?? '';
+   return element.innerHTML;
+  }
+
   function toggleTheme() {
    document.documentElement.classList.toggle('dark');
   }
@@ -578,7 +584,7 @@
         <div class="flex items-center justify-between p-2 rounded border border-slate-200 dark:border-slate-800">
           <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" class="doc-checkbox" value="${d.id}" />
-            <span>${d.filename} <span class="text-xs text-slate-400">(${d.char_count} chars)</span></span>
+            <span>${escapeHtml(d.filename)} <span class="text-xs text-slate-400">(${d.char_count} chars)</span></span>
           </label>
           <button onclick="deleteDoc(${d.id})" class="text-xs text-red-500">Delete</button>
         </div>
