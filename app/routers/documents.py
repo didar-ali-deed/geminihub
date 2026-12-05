@@ -11,13 +11,16 @@ from app.routers.chat import get_active_model, log_usage
 router = APIRouter(prefix="/api/documents", tags=["Document Intelligence"])
 
 MAX_CONTEXT_CHARS = 30000
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 @router.post("/upload")
 async def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing filename")
 
-    raw_bytes = await file.read()
+    raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File is too large. Maximum upload size is 10 MB.")
     try:
         extracted = extract_text_from_bytes(file.filename, raw_bytes)
     except ValueError as e:
