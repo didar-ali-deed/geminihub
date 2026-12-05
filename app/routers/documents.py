@@ -78,7 +78,7 @@ def analyze_documents(req: DocumentAnalyzeRequest, db: Session = Depends(get_db)
         raise HTTPException(status_code=400, detail="Select at least one document.")
 
     docs = db.query(Document).filter(Document.id.in_(req.document_ids)).all()
-    if not docs:
+    if len(docs) != len(set(req.document_ids)):
         raise HTTPException(status_code=404, detail="Selected documents not found.")
 
     model = get_active_model(db, req.model)
