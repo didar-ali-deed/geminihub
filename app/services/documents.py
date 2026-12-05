@@ -12,10 +12,10 @@ def extract_text_from_bytes(filename: str, content: bytes) -> str:
         raise ValueError(f"Unsupported file format '{ext}'. Allowed: {', '.join(ALLOWED_EXTENSIONS)}")
 
     if ext in {".txt", ".md"}:
-        return content.decode("utf-8", errors="replace").strip()
+        return content.decode("utf-8-sig", errors="replace").strip()
 
     if ext == ".csv":
-        text_stream = io.StringIO(content.decode("utf-8", errors="replace"))
+        text_stream = io.StringIO(content.decode("utf-8-sig", errors="replace"))
         reader = csv.reader(text_stream)
         rows = [" | ".join(row) for row in reader]
         return "\n".join(rows).strip()
