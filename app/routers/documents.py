@@ -25,8 +25,8 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
         extracted = extract_text_from_bytes(file.filename, raw_bytes)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=422, detail=f"Failed to parse file: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=422, detail="Failed to parse the uploaded file.")
 
     if not extracted:
         raise HTTPException(status_code=422, detail="No readable text could be extracted from this file.")
