@@ -32,6 +32,10 @@ def extract_text_from_bytes(filename: str, content: bytes) -> str:
     if ext == ".docx":
         doc = DocxDocument(io.BytesIO(content))
         paragraphs = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
-        return "\n\n".join(paragraphs).strip()
+        sections = paragraphs
+        for table in doc.tables:
+            rows = [" | ".join(cell.text.strip() for cell in row.cells) for row in table.rows]
+            sections.append("\n".join(rows))
+        return "\n\n".join(sections).strip()
 
     return ""
