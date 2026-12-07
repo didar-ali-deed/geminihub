@@ -1,5 +1,7 @@
 import os
-from pydantic_settings import BaseSettings
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     APP_NAME: str = "GeminiHub — Your Personal GenAI Platform"
@@ -7,12 +9,14 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     DATABASE_URL: str = "sqlite:///./storage/geminihub.db"
     UPLOAD_DIR: str = "./uploads"
+    MAX_CHAT_HISTORY_MESSAGES: int = 40
 
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
 
 settings = Settings()
 
-os.makedirs("storage", exist_ok=True)
-os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+if settings.DATABASE_URL.startswith("sqlite:///") and not settings.DATABASE_URL.endswith(":memory:"):
+    db_path = Path(settings.DATABASE_URL.removeprefix("sqlite:///"))
+    if db_path.parent and str(db_path.parent) != ".":
+        os.makedirs(db_path.parent, exist_ok=True)

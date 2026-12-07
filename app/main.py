@@ -47,6 +47,17 @@ def get_models(db: Session = Depends(get_db)):
 
 @app.post("/api/models/select", tags=["Models & System"])
 def select_model(payload: ModelPreferenceUpdate, db: Session = Depends(get_db)):
+    if gemini_service.is_configured:
+        try:
+            available_ids = {m["id"] for m in gemini_service.list_available_models()}
+        except GeminiServiceError as e:
+            raise HTTPException(status_code=e.status_code, detail=e.message)
+        if payload.model not in available_ids:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Model '{payload.model}' is not available on your Gemini API key.",
+            )
+
     pref = db.query(AppPreference).filter(AppPreference.key == "selected_model").first()
     if pref:
         pref.value = payload.model

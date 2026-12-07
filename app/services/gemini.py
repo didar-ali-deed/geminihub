@@ -51,7 +51,7 @@ class GeminiService:
             return GeminiServiceError("Selected Gemini model was not found or is unavailable on your API key.", 404)
         if code == 429:
             return GeminiServiceError(
-                "Gemini Free Tier rate limit or quota exceeded. Wait briefly or select gemini-3.5-flash-lite.",
+                f"Gemini Free Tier rate limit or quota exceeded. Wait briefly or select {settings.GEMINI_MODEL}.",
                 429,
             )
         return GeminiServiceError(f"Gemini API error ({code}): {msg}", 502)
@@ -79,6 +79,34 @@ class GeminiService:
             logger.exception("Failed to list Gemini models")
             raise GeminiServiceError(f"Network or SDK error fetching models: {str(e)}", 503)
 
+    def _build_contents_and_config(
+        self,
+        prompt: str,
+        system_instruction: str | None = None,
+        history: List[Dict[str, str]] | None = None,
+    ) -> tuple[List[types.Content], types.GenerateContentConfig]:
+        """Build Gemini Content list and GenerateContentConfig from prompt and history."""
+        config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.7,
+        )
+        contents = []
+        if history:
+            for msg in history:
+                contents.append(
+                    types.Content(
+                        role=msg["role"],
+                        parts=[types.Part.from_text(text=msg["content"])],
+                    )
+                )
+        contents.append(
+            types.Content(
+                role="user",
+                parts=[types.Part.from_text(text=prompt)],
+            )
+        )
+        return contents, config
+
     def generate_text(
         self,
         prompt: str,
@@ -87,26 +115,7 @@ class GeminiService:
         history: List[Dict[str, str]] | None = None,
     ) -> str:
         try:
-            config = types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.7,
-            )
-            contents = []
-            if history:
-                for msg in history:
-                    contents.append(
-                        types.Content(
-                            role=msg["role"],
-                            parts=[types.Part.from_text(text=msg["content"])],
-                        )
-                    )
-            contents.append(
-                types.Content(
-                    role="user",
-                    parts=[types.Part.from_text(text=prompt)],
-                )
-            )
-
+            contents, config = self._build_contents_and_config(prompt, system_instruction, history)
             response = self.client.models.generate_content(
                 model=model,
                 contents=contents,
@@ -129,26 +138,7 @@ class GeminiService:
         history: List[Dict[str, str]] | None = None,
     ) -> Generator[str, None, None]:
         try:
-            config = types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.7,
-            )
-            contents = []
-            if history:
-                for msg in history:
-                    contents.append(
-                        types.Content(
-                            role=msg["role"],
-                            parts=[types.Part.from_text(text=msg["content"])],
-                        )
-                    )
-            contents.append(
-                types.Content(
-                    role="user",
-                    parts=[types.Part.from_text(text=prompt)],
-                )
-            )
-
+            contents, config = self._build_contents_and_config(prompt, system_instruction, history)
             response_stream = self.client.models.generate_content_stream(
                 model=model,
                 contents=contents,
