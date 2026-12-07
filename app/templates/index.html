@@ -10,6 +10,7 @@
   tailwind.config = { darkMode: 'class' };
  </script>
  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+ <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" />
  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
  <style>
@@ -323,10 +324,14 @@
    box.classList.remove('hidden');
   }
 
-  function renderMarkdown(targetId, mdText) {
-   const el = document.getElementById(targetId);
-   el.innerHTML = marked.parse(mdText || "");
+  function renderSafeMarkdown(el, mdText) {
+   const rawHtml = marked.parse(mdText || "");
+   el.innerHTML = window.DOMPurify ? DOMPurify.sanitize(rawHtml) : escapeHtml(mdText || "");
    el.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+  }
+
+  function renderMarkdown(targetId, mdText) {
+   renderSafeMarkdown(document.getElementById(targetId), mdText);
   }
 
   function copyText(elementId) {
@@ -351,7 +356,7 @@
    const container = document.getElementById('session-list');
    container.innerHTML = sessions.map(s => `
         <div class="flex items-center justify-between px-2 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 ${s.id === currentSessionId ? 'bg-slate-200 dark:bg-slate-800 font-semibold' : ''}">
-          <button onclick="openSession(${s.id})" class="truncate text-left flex-1">${s.title}</button>
+          <button onclick="openSession(${s.id})" class="truncate text-left flex-1">${escapeHtml(s.title)}</button>
           <button onclick="deleteSession(${s.id})" class="text-red-400 hover:text-red-600 ml-2">×</button>
         </div>
       `).join('');
@@ -392,8 +397,7 @@
    if (role === 'user') {
     bubble.innerText = content;
    } else {
-    bubble.innerHTML = marked.parse(content || '');
-    bubble.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+    renderSafeMarkdown(bubble, content || '');
    }
    wrapper.appendChild(bubble);
    box.appendChild(wrapper);
@@ -421,14 +425,23 @@
      body: JSON.stringify({ session_id: currentSessionId, message })
     });
 
+    if (!response.ok) {
+     let detail = `Request failed (${response.status})`;
+     try {
+      const errData = await response.json();
+      if (errData.detail) detail = errData.detail;
+     } catch (_) {}
+     showAlert(detail);
+     aiBubble.innerText = 'Error: ' + detail;
+     return;
+    }
+
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
+    let sseBuffer = '';
 
-    while (true) {
-     const { done, value } = await reader.read();
-     if (done) break;
-     const lines = decoder.decode(value).split('\n\n');
-     for (const line of lines) {
+    const handleSseFrame = (frame) => {
+     for (const line of frame.split('\n')) {
       if (!line.startsWith('data: ')) continue;
       const payload = JSON.parse(line.slice(6));
       if (payload.type === 'meta') {
@@ -436,12 +449,26 @@
        loadSessions();
       } else if (payload.type === 'chunk') {
        accumulated += payload.text;
-       aiBubble.innerHTML = marked.parse(accumulated);
-       aiBubble.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+       renderSafeMarkdown(aiBubble, accumulated);
       } else if (payload.type === 'error') {
        showAlert(payload.detail);
        aiBubble.innerText = 'Error: ' + payload.detail;
       }
+     }
+    };
+
+    while (true) {
+     const { done, value } = await reader.read();
+     if (done) {
+      sseBuffer += decoder.decode();
+      if (sseBuffer.trim()) handleSseFrame(sseBuffer);
+      break;
+     }
+     sseBuffer += decoder.decode(value, { stream: true });
+     const frames = sseBuffer.split('\n\n');
+     sseBuffer = frames.pop() || '';
+     for (const frame of frames) {
+      if (frame.trim()) handleSseFrame(frame);
      }
     }
    } catch (err) {
@@ -459,17 +486,17 @@
    document.getElementById('sidebar-model').innerText = data.selected_model;
    const list = document.getElementById('models-list');
    if (!data.connected) {
-    list.innerHTML = `<div class="text-red-500 col-span-2">${data.error}</div>`;
+    list.innerHTML = `<div class="text-red-500 col-span-2">${escapeHtml(data.error)}</div>`;
     return;
    }
    list.innerHTML = data.models.map(m => `
         <div class="p-3 rounded-lg border ${m.id === data.selected_model ? 'border-blue-500 bg-blue-500/5' : 'border-slate-200 dark:border-slate-800'} flex justify-between items-start gap-2">
           <div>
-            <div class="font-semibold">${m.display_name}</div>
-            <div class="font-mono text-xs text-slate-400">${m.id}</div>
-            <div class="text-xs text-slate-500 mt-1">${m.description || ''}</div>
+            <div class="font-semibold">${escapeHtml(m.display_name)}</div>
+            <div class="font-mono text-xs text-slate-400">${escapeHtml(m.id)}</div>
+            <div class="text-xs text-slate-500 mt-1">${escapeHtml(m.description || '')}</div>
           </div>
-          <button onclick="selectModel('${m.id}')" class="px-2.5 py-1 text-xs rounded bg-blue-600 text-white shrink-0">
+          <button onclick="selectModel('${escapeHtml(m.id)}')" class="px-2.5 py-1 text-xs rounded bg-blue-600 text-white shrink-0">
             ${m.id === data.selected_model ? 'Active' : 'Select'}
           </button>
         </div>
@@ -477,11 +504,15 @@
   }
 
   async function selectModel(modelId) {
-   await fetch('/api/models/select', {
+   const res = await fetch('/api/models/select', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: modelId })
    });
+   if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    return showAlert(data.detail || 'Failed to update selected model.');
+   }
    loadModels();
   }
 
@@ -497,7 +528,7 @@
         </div>
         <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div class="text-xs text-slate-400">Active Gemini Model</div>
-          <div class="text-sm font-mono font-bold mt-2">${data.selected_model}</div>
+          <div class="text-sm font-mono font-bold mt-2">${escapeHtml(data.selected_model)}</div>
         </div>
         <div class="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div class="text-xs text-slate-400">Chat Sessions / Docs</div>
@@ -510,7 +541,7 @@
       `;
    const errBox = document.getElementById('dashboard-errors');
    if (data.recent_errors.length) {
-    errBox.innerHTML = data.recent_errors.map(e => `<div class="text-red-400 mb-1">[${e.endpoint}] ${e.message}</div>`).join('');
+    errBox.innerHTML = data.recent_errors.map(e => `<div class="text-red-400 mb-1">[${escapeHtml(e.endpoint)}] ${escapeHtml(e.message)}</div>`).join('');
    }
   }
 
