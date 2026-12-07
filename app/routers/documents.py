@@ -1,12 +1,13 @@
 from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Document
+from app.routers.deps import execute_gemini_call, get_active_model
 from app.schemas import DocumentAnalyzeRequest
 from app.services.documents import extract_text_from_bytes
-from app.services.gemini import gemini_service, GeminiServiceError
-from app.routers.chat import get_active_model, log_usage
+from app.services.gemini import gemini_service
 
 router = APIRouter(prefix="/api/documents", tags=["Document Intelligence"])
 
@@ -22,7 +23,7 @@ async def upload_document(file: UploadFile = File(...), db: Session = Depends(ge
     if len(raw_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File is too large. Maximum upload size is 10 MB.")
     try:
-        extracted = extract_text_from_bytes(file.filename, raw_bytes)
+        extracted = await run_in_threadpool(extract_text_from_bytes, file.filename, raw_bytes)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
@@ -104,10 +105,10 @@ def analyze_documents(req: DocumentAnalyzeRequest, db: Session = Depends(get_db)
     }
     prompt = task_prompts.get(req.task, task_prompts["summarize"])
 
-    try:
-        result = gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst)
-        log_usage(db, "/api/documents/analyze", model, "success")
-        return {"model": model, "documents_analyzed": [d.filename for d in docs], "result": result}
-    except GeminiServiceError as e:
-        log_usage(db, "/api/documents/analyze", model, "error", e.message)
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    result = execute_gemini_call(
+        db,
+        "/api/documents/analyze",
+        model,
+        lambda: gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst),
+    )
+    return {"model": model, "documents_analyzed": [d.filename for d in docs], "result": result}

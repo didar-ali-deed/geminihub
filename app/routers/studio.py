@@ -1,17 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.routers.deps import execute_gemini_call, get_active_model
 from app.schemas import (
+    CodeDebugRequest,
+    CodeExplainRequest,
+    ResearchRequest,
     WritingGenerateRequest,
     WritingRewriteRequest,
-    CodeExplainRequest,
-    CodeDebugRequest,
-    ResearchRequest,
 )
-from app.routers.chat import get_active_model, log_usage
-from app.services.gemini import gemini_service, GeminiServiceError
+from app.services.gemini import gemini_service
 
 router = APIRouter(prefix="/api", tags=["AI Studios"])
+
 
 @router.post("/writing/generate")
 def writing_generate(req: WritingGenerateRequest, db: Session = Depends(get_db)):
@@ -25,13 +26,14 @@ def writing_generate(req: WritingGenerateRequest, db: Session = Depends(get_db))
         "article": f"Write a comprehensive, well-structured article on '{req.topic}'. Tone: {req.tone}. Notes: {req.additional_context}",
     }
     prompt = prompts.get(req.tool_type, f"Write content about {req.topic} in a {req.tone} tone. {req.additional_context}")
-    try:
-        output = gemini_service.generate_text(prompt=prompt, model=model)
-        log_usage(db, "/api/writing/generate", model, "success")
-        return {"model": model, "result": output}
-    except GeminiServiceError as e:
-        log_usage(db, "/api/writing/generate", model, "error", e.message)
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    output = execute_gemini_call(
+        db,
+        "/api/writing/generate",
+        model,
+        lambda: gemini_service.generate_text(prompt=prompt, model=model),
+    )
+    return {"model": model, "result": output}
+
 
 @router.post("/writing/rewrite")
 def writing_rewrite(req: WritingRewriteRequest, db: Session = Depends(get_db)):
@@ -44,13 +46,14 @@ def writing_rewrite(req: WritingRewriteRequest, db: Session = Depends(get_db)):
         "expand": f"Expand and enrich the following text with clearer explanations and supporting details ({req.tone} tone):\n\n{req.text}",
     }
     prompt = prompts.get(req.action, f"Improve this text:\n\n{req.text}")
-    try:
-        output = gemini_service.generate_text(prompt=prompt, model=model)
-        log_usage(db, "/api/writing/rewrite", model, "success")
-        return {"model": model, "result": output}
-    except GeminiServiceError as e:
-        log_usage(db, "/api/writing/rewrite", model, "error", e.message)
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    output = execute_gemini_call(
+        db,
+        "/api/writing/rewrite",
+        model,
+        lambda: gemini_service.generate_text(prompt=prompt, model=model),
+    )
+    return {"model": model, "result": output}
+
 
 @router.post("/code/explain")
 def code_explain(req: CodeExplainRequest, db: Session = Depends(get_db)):
@@ -66,13 +69,14 @@ def code_explain(req: CodeExplainRequest, db: Session = Depends(get_db)):
         "improve": f"Refactor and optimize this {req.language} code, explaining each improvement:\n\n```{req.language.lower()}\n{req.code_or_prompt}\n```",
     }
     prompt = prompts.get(req.action, req.code_or_prompt)
-    try:
-        output = gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst)
-        log_usage(db, "/api/code/explain", model, "success")
-        return {"model": model, "result": output}
-    except GeminiServiceError as e:
-        log_usage(db, "/api/code/explain", model, "error", e.message)
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    output = execute_gemini_call(
+        db,
+        "/api/code/explain",
+        model,
+        lambda: gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst),
+    )
+    return {"model": model, "result": output}
+
 
 @router.post("/code/debug")
 def code_debug(req: CodeDebugRequest, db: Session = Depends(get_db)):
@@ -84,13 +88,14 @@ def code_debug(req: CodeDebugRequest, db: Session = Depends(get_db)):
         f"Code:\n```{req.language.lower()}\n{req.code}\n```\n\n"
         "Provide: 1) Root cause explanation, 2) Fixed code, 3) Prevention tip."
     )
-    try:
-        output = gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst)
-        log_usage(db, "/api/code/debug", model, "success")
-        return {"model": model, "result": output}
-    except GeminiServiceError as e:
-        log_usage(db, "/api/code/debug", model, "error", e.message)
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    output = execute_gemini_call(
+        db,
+        "/api/code/debug",
+        model,
+        lambda: gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst),
+    )
+    return {"model": model, "result": output}
+
 
 @router.post("/research")
 def research_assistant(req: ResearchRequest, db: Session = Depends(get_db)):
@@ -109,10 +114,10 @@ def research_assistant(req: ResearchRequest, db: Session = Depends(get_db)):
         "citations": f"Extract and format only the citations explicitly mentioned in the supplied text below (do not invent any):\n\n{req.source_text or req.query}",
     }
     prompt = prompts.get(req.mode, req.query)
-    try:
-        output = gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst)
-        log_usage(db, "/api/research", model, "success")
-        return {"model": model, "result": output}
-    except GeminiServiceError as e:
-        log_usage(db, "/api/research", model, "error", e.message)
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    output = execute_gemini_call(
+        db,
+        "/api/research",
+        model,
+        lambda: gemini_service.generate_text(prompt=prompt, model=model, system_instruction=sys_inst),
+    )
+    return {"model": model, "result": output}
